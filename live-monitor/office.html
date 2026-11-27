@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Claude Ofis</title>
+<style>
+  :root { --bg: #0e1116; --card: #161b22cc; --line: #30363d; --text: #e6edf3; --dim: #8b949e; --ok: #3fb950; --warn: #f2994a; --err: #f85149; --acc: #d97757; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, sans-serif; overflow: hidden; }
+  #scene { position: fixed; inset: 0; }
+  .hud { position: fixed; left: 12px; right: 12px; z-index: 2; pointer-events: none; }
+  .top { top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .bottom { bottom: max(12px, env(safe-area-inset-bottom)); }
+  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 13px; backdrop-filter: blur(6px); pointer-events: auto; }
+  .chip.working { border-color: var(--ok); } .chip.waiting { border-color: var(--warn); color: var(--warn); } .chip.error { border-color: var(--err); }
+  .tabs button { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; pointer-events: auto; }
+  .tabs button.on { border-color: var(--acc); }
+  #feed { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: 12px; max-height: 26vh; overflow: hidden; backdrop-filter: blur(6px); }
+  #feed div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+  #feed div:first-child { color: var(--text); }
+  .tag { font: 600 12px system-ui; color: #fff; background: #000a; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+  .bubble { max-width: 160px; font-size: 12px; background: #fff; color: #111; padding: 6px 9px; border-radius: 12px; box-shadow: 0 3px 10px #0006; white-space: normal; line-height: 1.25; }
+  .bubble.waiting { background: var(--warn); color: #1a0f05; font-weight: 600; } .bubble.done { background: var(--ok); color: #04210c; } .bubble.error { background: var(--err); color: #fff; }
+  .bubble b { display: block; font-size: 11px; opacity: .7; }
+  #login { position: fixed; inset: 0; z-index: 5; display: none; place-items: center; background: var(--bg); }
+  #login form { display: grid; gap: 10px; width: min(320px, 90vw); }
+  #login input, #login button { font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d1117; color: var(--text); }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div class="hud top" id="top"><span class="chip" id="conn">Bağlanıyor…</span></div>
+<div class="hud bottom"><div id="feed" aria-live="polite"></div></div>
+<div id="login"><form><label for="tk">Panel kodu</label><input id="tk" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="token"><button>Bağlan</button></form></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+// ---------- connection (same token as the Claude Canlı panel) ----------
+const KEY = 'claude-live-token';
+const STATUS = { working: 'Çalışıyor', waiting: 'Seni bekliyor', idle: 'Boşta', error: 'Hata', ended: 'Kapandı', running: 'Çalışıyor', done: 'Bitti' };
+let token = '', es = null, state = null, chosen = null;
+const connChip = document.getElementById('conn');
+try { token = localStorage.getItem(KEY) || ''; } catch {}
+if (location.hash.length > 1) { token = decodeURIComponent(location.hash.slice(1)); try { localStorage.setItem(KEY, token); } catch {} history.replaceState(null, '', location.pathname); }
+const $ = (id) => document.getElementById(id);
+function connect() {
+  if (!token) { $('login').style.display = 'grid'; return; }
+  if (es) es.close();
+  es = new EventSource('/stream?t=' + encodeURIComponent(token));
+  es.onopen = () => setConn('Canlı', 'working');
+  es.onmessage = (e) => { state = JSON.parse(e.data); render(); };
+  es.onerror = () => {
+    setConn('Bağlantı koptu', 'error');
+    fetch('/ok?t=' + encodeURIComponent(token)).then((r) => { if (r.status === 401) { token = ''; connect(); } }).catch(() => {});
+  };
+}
+$('login').querySelector('form').onsubmit = (e) => {
+  e.preventDefault(); token = $('tk').value.trim(); try { localStorage.setItem(KEY, token); } catch {}
+  $('login').style.display = 'none'; connect();
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && token && (!es || es.readyState === 2)) connect(); });
+function setConn(text, cls) { connChip.textContent = text; connChip.className = 'chip ' + cls; }
+
+// ---------- 3D office ----------
+const host = $('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+host.append(renderer.domElement);
+const labels = new CSS2DRenderer(); labels.domElement.style.cssText = 'position:fixed;inset:0;pointer-events:none';
+host.append(labels.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#1b2130');
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200); camera.position.set(9, 11, 14);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.8, -0.5); controls.enableDamping = true; controls.maxPolarAngle = 1.35; controls.minDistance = 5; controls.maxDistance = 40;
+scene.add(new THREE.HemisphereLight('#fff6e8', '#3a4458', 1.6));
+const sun = new THREE.DirectionalLight('#ffffff', 2); sun.position.set(6, 14, 8); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 }); scene.add(sun);
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
+const box = (w, h, d, m, x = 0, y = 0, z = 0, parent = scene) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; parent.add(b); return b; };
+// room
+box(24, 0.2, 18, mat('#c9a77c'), 0, -0.1, -2);
+box(24, 5, 0.2, mat('#e8e3da'), 0, 2.5, -11);
+box(0.2, 5, 18, mat('#ded8cc'), -12, 2.5, -2);
+box(6, 2.4, 0.05, mat('#9fd3ff', { emissive: '#6fb6e8', emissiveIntensity: 0.5 }), 3, 2.8, -10.88);
+box(6, 2.4, 0.05, mat('#9fd3ff', { emissive: '#6fb6e8', emissiveIntensity: 0.5 }), -5, 2.8, -10.88);
+for (const [x, z] of [[-11, -10], [11, -10], [-11, 5]]) { box(0.6, 0.7, 0.6, mat('#8a5a3c'), x, 0.35, z); const p = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), mat('#3f8f4f')); p.position.set(x, 1.2, z); scene.add(p); }
+const logo = document.createElement('div'); logo.className = 'tag'; logo.style.fontSize = '15px'; logo.textContent = 'Claude Ofis';
+const logoObj = new CSS2DObject(logo); logoObj.position.set(-1, 4.1, -10.8); scene.add(logoObj);
+
+const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+function makeDesk(x, z, name, color) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  box(2.2, 0.1, 1.1, mat('#6b4f3a'), 0, 0.95, 0, g);
+  for (const [lx, lz] of [[-1, -0.45], [1, -0.45], [-1, 0.45], [1, 0.45]]) box(0.08, 0.95, 0.08, mat('#3b2f27'), lx, 0.47, lz, g);
+  const screen = box(0.9, 0.55, 0.05, mat('#111', { emissive: '#000' }), 0, 1.4, -0.35, g);
+  box(0.1, 0.3, 0.1, mat('#222'), 0, 1.1, -0.35, g);
+  box(0.7, 0.04, 0.25, mat('#2b2b2b'), 0, 1.02, 0.1, g);
+  box(0.8, 0.1, 0.8, mat('#2f3542'), 0, 0.55, 0.95, g); box(0.8, 0.8, 0.1, mat('#2f3542'), 0, 0.95, 1.35, g);
+  // character
+  const person = new THREE.Group(); person.position.set(0, 0.6, 0.95); g.add(person);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.45, 6, 16), mat(color)); body.position.y = 0.55; body.castShadow = true; person.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), mat(SKIN[hash(name) % SKIN.length])); head.position.y = 1.18; person.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 16, 0, Math.PI * 2, 0, 1.3), mat(['#2b1d14', '#e6c36a', '#111', '#7a3b1f'][hash(name) % 4])); hair.position.y = 1.2; person.add(hair);
+  for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), mat('#111')); eye.position.set(s * 0.08, 1.2, -0.21); person.add(eye); }
+  const arms = [-1, 1].map((s) => { const a = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.4, 4, 8), mat(color)); a.position.set(s * 0.33, 0.7, -0.2); a.rotation.x = -1.1; person.add(a); return a; });
+  const tagEl = document.createElement('div'); tagEl.className = 'tag'; tagEl.textContent = name;
+  const tag = new CSS2DObject(tagEl); tag.position.set(0, 1.65, 0); person.add(tag);
+  const bubEl = document.createElement('div'); bubEl.className = 'bubble';
+  const bub = new CSS2DObject(bubEl); bub.position.set(0, 2.25, 0); person.add(bub);
+  return { g, person, head, arms, screen, tagEl, bubEl, status: 'idle', seed: hash(name) % 100 };
+}
+const desks = new Map(); // key -> desk
+function slot(i) { // 0 = Claude's desk at the front; helpers fill rows behind
+  if (i === 0) return [0, 3];
+  const n = innerWidth < innerHeight ? 3 : 4, k = i - 1, row = Math.floor(k / n), col = k % n;  // narrow phone screens get 3 desks per row
+  return [(col - (n - 1) / 2) * (n === 3 ? 2.8 : 3.2), -1 - row * 3];
+}
+
+// ---------- state -> office ----------
+const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const ago = (t) => { const s = Math.max(0, Math.round((state.now - t) / 1000)); return s < 60 ? s + ' sn' : Math.round(s / 60) + ' dk'; };
+function render() {
+  const list = state.sessions || [];
+  if (!list.length) { setConn('Oturum yok', 'idle'); return; }
+  if (!chosen || !list.some((s) => s.id === chosen)) chosen = list[0].id;
+  const s = list.find((x) => x.id === chosen);
+  const top = $('top'); top.innerHTML = '';
+  const st = document.createElement('span'); st.className = 'chip ' + s.status; st.textContent = `${s.project} · ${STATUS[s.status] || s.status} · ${s.tools} araç`; top.append(connChip, st);
+  if (list.length > 1) { const t = document.createElement('span'); t.className = 'tabs'; for (const x of list) { const b = document.createElement('button'); b.textContent = x.project; b.className = x.id === chosen ? 'on' : ''; b.onclick = () => { chosen = x.id; resetDesks(); render(); }; t.append(b); } top.append(t); }
+  // people: Claude + every sub-agent (running first, then the most recent finished ones)
+  const agents = [...s.agents].sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.startedAt - a.startedAt).slice(0, 11);
+  const people = [{ key: 'main', name: 'Claude', color: '#d97757', status: s.status, running: s.running, desc: s.prompt, tools: s.tools }]
+    .concat(agents.map((a) => ({ key: a.id, name: a.type, color: '#' + new THREE.Color().setHSL((hash(a.type) % 360) / 360, 0.55, 0.55).getHexString(), status: a.status, running: a.running, desc: a.desc, result: a.result, tools: a.tools })));
+  const keep = new Set(people.map((p) => p.key));
+  for (const [k, d] of desks) if (!keep.has(k)) { dropDesk(d); desks.delete(k); }
+  people.forEach((p) => {
+    let d = desks.get(p.key);
+    if (!d) { const [x, z] = slot(desks.size); d = makeDesk(x, z, p.name, p.color); desks.set(p.key, d); }
+    d.status = p.status === 'running' ? 'working' : p.status;
+    const now = p.running && p.running[0];
+    let html;
+    if (d.status === 'waiting') html = '<b>Onayını bekliyor</b>' + esc(now ? now.name + ' · ' + now.detail : 'İzin istiyor');
+    else if (d.status === 'done') html = '<b>Bitti ✓</b>' + esc((p.result || p.desc || '').slice(0, 90));
+    else if (d.status === 'error') html = '<b>Hata</b>' + esc((p.desc || '').slice(0, 80));
+    else if (now) html = `<b>${esc(now.name)} · ${ago(now.at)}</b>` + esc(now.detail).slice(0, 110) + (p.running.length > 1 ? `<br><b>+${p.running.length - 1} iş daha</b>` : '');
+    else html = '<b>' + (STATUS[d.status] || d.status) + '</b>' + esc((p.desc || '').slice(0, 80));
+    d.bubEl.innerHTML = html; d.bubEl.className = 'bubble ' + d.status;
+    d.tagEl.textContent = `${p.name} · ${p.tools} araç`;
+  });
+  $('feed').innerHTML = (state.feed || []).filter((f) => f.sid === chosen).slice(-6).reverse()
+    .map((f) => `<div>${new Date(f.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${esc(f.who)} · ${esc(f.text)}</div>`).join('');
+  document.title = s.status === 'waiting' ? '⏳ Seni bekliyor · Claude Ofis' : 'Claude Ofis';
+}
+function dropDesk(d) { d.g.traverse((o) => o.isCSS2DObject && o.element.remove()); scene.remove(d.g); } // CSS2D labels live in the DOM, not the scene
+function resetDesks() { for (const d of desks.values()) dropDesk(d); desks.clear(); }
+
+// ---------- animation ----------
+const SCREEN = { working: '#3fb9ff', waiting: '#f2994a', done: '#3fb950', error: '#f85149', idle: '#1d2633', ended: '#111' };
+const clock = new THREE.Clock();
+function frame() {
+  const t = clock.getElapsedTime();
+  for (const d of desks.values()) {
+    const s = d.status, ph = t * 9 + d.seed;
+    d.screen.material.emissive.set(SCREEN[s] || '#000'); d.screen.material.emissiveIntensity = s === 'working' ? 0.7 + 0.3 * Math.sin(t * 6 + d.seed) : 0.6;
+    if (s === 'working') { d.person.position.y = 0.6; d.arms[0].rotation.x = -1.1 + 0.25 * Math.sin(ph); d.arms[1].rotation.x = -1.1 + 0.25 * Math.sin(ph + 2); d.arms[1].rotation.z = 0; d.head.rotation.x = 0.08 * Math.sin(t * 2); }
+    else if (s === 'waiting') { d.person.position.y = 1.0 + 0.12 * Math.abs(Math.sin(t * 4)); d.arms[1].rotation.x = -3; d.arms[1].rotation.z = 0.4 * Math.sin(t * 8); d.arms[0].rotation.x = 0; }
+    else if (s === 'done') { d.person.position.y = 0.6; d.arms.forEach((a) => (a.rotation.x = -0.2)); d.head.rotation.x = -0.15; }
+    else { d.person.position.y = 0.6; d.arms.forEach((a) => (a.rotation.x = -0.4)); d.head.rotation.x = 0.1 * Math.sin(t * 0.7); }
+  }
+  controls.update(); renderer.render(scene, camera); labels.render(scene, camera); requestAnimationFrame(frame);
+}
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); labels.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (w < h) { camera.position.set(0, 12.5, 15.5); controls.target.set(0, 0.5, -1); } }
+addEventListener('resize', resize); resize(); frame(); connect();
+</script>
+</body>
+</html>
