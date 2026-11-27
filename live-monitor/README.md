@@ -30,6 +30,10 @@ Sunucu kapalıysa her Claude Code oturumu açılışta onu arka planda kendisi b
 
 Ortamın kurulum betiği (setup script) `install.js`'i çalıştırırsa panel her bulut oturumunda kendiliğinden açılır. Telefondan Claude uygulamasının önizleme (preview) bölmesinde, 7878 portunda görünür. Kod sorulursa Claude'a "panel kodu ne" de.
 
+## 3D ofis görünümü
+
+Aynı bağlantının sonuna `/office` ekle (ör. `http://192.168.1.23:7878/office`). Her ajan bir masada oturan bir karakter: Claude ön masada, alt ajanlar arkadaki masalarda. Çalışırken klavyeye yazar ve ekranı mavi yanar; senden onay beklerken ayağa kalkıp el sallar ve turuncu baloncuk çıkar; bitince yeşil tik ve sonucun özeti görünür. Başının üstündeki baloncuk o an çalışan aracı ve süresini gösterir. Parmakla döndürüp yakınlaştırabilirsin. Birden fazla oturum varsa üstteki sekmelerden seçilir. Three.js'i jsDelivr'den yükler, telefonun internete erişmesi gerekir.
+
 ## Telefon nasıl bağlanır
 
 - **Aynı Wi-Fi:** yazılan `192.168…` adresi doğrudan çalışır. Bilgisayarın güvenlik duvarı Node için izin isterse ver.
