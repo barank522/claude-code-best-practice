@@ -16,7 +16,7 @@ const srv = http.createServer((q, r) => {
   const page = await browser.newPage({ viewport: full ? { width: 1080, height: 1920 } : { width: 1080, height: 740 } });
   page.on('pageerror', (e) => { console.error(e); process.exit(1); });
   page.on('console', (m) => m.type() === 'error' && console.error(m.text()));
-  await page.goto(`http://127.0.0.1:${srv.address().port}/index.html${full ? '#' + mode : ''}`);
+  await page.goto(`http://127.0.0.1:${srv.address().port}/index.html?style=${process.env.STYLE || 'base'}${full ? '#' + mode : ''}`);
   await page.waitForFunction(() => window.renderAt);
   await page.evaluate(() => document.fonts.ready);
   fs.mkdirSync(out, { recursive: true });
