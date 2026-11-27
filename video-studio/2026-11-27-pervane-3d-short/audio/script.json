@@ -1,0 +1,11 @@
+[
+ {"id":"hook","start":0.15,"end":3.9,"text":"Binlerce tonluk bir gemiyi, tek bir pervane nasıl itiyor?"},
+ {"id":"s1","start":4.15,"end":10.1,"step":1,"title":"Vida gibi","text":"Sır kanatlarda. Pervane kanatları eğiktir. Döndükçe, tıpkı bir vida gibi, suyu geriye doğru iter."},
+ {"id":"s2","start":10.4,"end":16.4,"step":2,"title":"Etki-tepki","text":"Su geriye itilince, tepki olarak gemi ileri gider. Etki ve tepki, Newton'un üçüncü yasası."},
+ {"id":"s3","start":16.7,"end":22.6,"step":3,"title":"Kuvvet içeri taşınır","text":"Peki bu itme kuvveti nereye gidiyor? Şaft boyunca, ta makine dairesine kadar taşınıyor."},
+ {"id":"s4","start":22.9,"end":28.7,"step":4,"title":"Baskı yatağı","text":"Ve burada, baskı yatağında gövdeye aktarılıyor. Gemiyi asıl iten nokta, işte burası."},
+ {"id":"s5","start":29.0,"end":33.75,"step":5,"title":"Büyük ve yavaş","text":"İlginçtir, dev pervaneler yavaş döner. Büyük ve yavaş olan, en verimlisidir."},
+ {"id":"s6","start":34.05,"end":40.2,"step":6,"title":"Kavitasyon","text":"Çok hızlı dönerse, kanadın arkasında basınç düşer ve su kabarcıklanır. Patlayan kabarcıklar metali bile aşındırır."},
+ {"id":"ozet","start":40.5,"end":43.9,"text":"Kısacası: su geriye, gemi ileri."},
+ {"id":"end","start":44.1,"end":47.8,"text":"Sence pervane kaç kanatlı olmalı? Üç mü, beş mi? Yoruma yaz!"}
+]
