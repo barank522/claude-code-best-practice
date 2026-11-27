@@ -1,6 +1,12 @@
 // 3D scenes for "Pervane" (series 9/30). Deterministic: window.renderAt(t) draws the frame at video time t (s).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 
 const full = ['#hook', '#cut'].includes(location.hash);
 const cut = location.hash === '#cut';
@@ -208,7 +214,8 @@ label('n2', 'num', '2.500 <span>d/d</span><small>Sürat teknesi</small>');
 label('kav', 'pill red', 'Kavitasyon!');
 label('asin', 'pill', 'Kanat yüzeyi aşınıyor');
 
-function look(from, to, at) { camera.position.copy(from); camera.lookAt(at); }
+let lookAt = new THREE.Vector3();
+function look(from, to, at) { camera.position.copy(from); camera.lookAt(at); lookAt.copy(at); }
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerpV = (a, b, k) => a.clone().lerp(b, ease(k));
 
@@ -335,7 +342,7 @@ function c3(u) { // x-ray dive into the hull
 }
 function c4(u) { // tunnel run along the shaft to the glowing bearing
   ghostHull(); flow.visible = false; cutRings.forEach((r) => (r.visible = true));
-  look(V(-0.5 - 11 * ease(u / 1.4), 0.95, 0.55), null, V(-15, 0.5, 0.1));
+  look(V(-0.5 - 11 * ease(u / 1.4), 1.35, 1.1), null, V(-15, 0.35, 0));  // pass beside the rings, never through them
   bearingMat.emissiveIntensity = 1.6 * ease((u - 0.8) / 0.4); prop.rotation.x = -TAU * 1.1 * u;
 }
 function c5(u) { // impact on the thrust bearing: shake + shockwave
@@ -370,6 +377,70 @@ function c8(u) { // pull back and up: the whole ship sails away
 }
 const CUT_T = [5, 10, 15, 20, 25, 30, 35, 40], CUT_D = 1.4, CUTS = [c1, c2, c3, c4, c5, c6, c7, c8];
 
+// ---------- visual styles: ?style=real | toon | blueprint (default: original look) ----------
+const STYLE = new URLSearchParams(location.search).get('style') || 'base';
+let composer = null, outline = null, bokeh = null, shafts = [];
+function swapMaterials(make) {
+  const memo = new Map();
+  scene.traverse((o) => {
+    if (!(o.isMesh || o.isInstancedMesh) || o.isLineSegments) return;
+    if (!memo.has(o.material)) memo.set(o.material, make(o.material, o));
+    o.material = memo.get(o.material);
+  });
+}
+function noiseTex(size, lo, hi) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), img = x.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) { const v = lo + (hi - lo) * rnd(); img.data.set([v, v, v, 255], i * 4); }
+  x.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t;
+}
+if (STYLE === 'real') {
+  const deep = new THREE.Color('#04202f'); WATER.copy(deep); scene.background = deep; scene.fog.color.copy(deep); scene.fog.density = 0.042;
+  hullMat.color.set('#2b3340'); hullMat.roughnessMap = noiseTex(256, 120, 255); hullMat.roughness = 0.85; hullMat.metalness = 0.25;
+  bronze.roughness = 0.2; bronze.metalness = 1.0; bronze.color.set('#d99a2b'); steel.roughness = 0.25;
+  sun.intensity = 3.2; sun.color.set('#cfefff');
+  const shaftMat = new THREE.MeshBasicMaterial({ color: '#9fe3ff', transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.ConeGeometry(1.2 + rnd() * 1.6, 26, 24, 1, true), shaftMat); m.position.set(-24 + i * 5.5, -7.5, -6 + rnd() * 10); m.rotation.z = 0.18; m.userData.p = rnd() * 6; scene.add(m); shafts.push(m); }
+  composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+  bokeh = new BokehPass(scene, camera, { focus: 8, aperture: 0.0012, maxblur: 0.006 }); composer.addPass(bokeh);
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.35, 0.6, 0.85)); composer.addPass(new OutputPass());
+} else if (STYLE === 'toon') {
+  const g = new Uint8Array([70, 150, 255]); const grad = new THREE.DataTexture(g, 3, 1, THREE.RedFormat); grad.needsUpdate = true;
+  const palette = { '#f2a623': '#ffbe0b', '#33445e': '#3a6ff7', '#9aa7b8': '#e9ecef', '#4b5870': '#8338ec', '#6b7488': '#fb5607', '#22324d': '#3a6ff7' };
+  swapMaterials((m) => {
+    if (!m.isMeshStandardMaterial) return m;
+    const hex = '#' + m.color.getHexString(); const t = new THREE.MeshToonMaterial({ color: palette[hex] || m.color, gradientMap: grad, transparent: m.transparent, opacity: m.opacity, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity });
+    Object.defineProperty(m, 'opacity', { set: (v) => (t.opacity = v), get: () => t.opacity }); // keep scene code that fades the old material working
+    Object.defineProperty(m, 'emissiveIntensity', { set: (v) => (t.emissiveIntensity = v), get: () => t.emissiveIntensity });
+    return t;
+  });
+  WATER.set('#1ea7d6'); scene.background = WATER; scene.fog.color.copy(WATER); scene.fog.density = 0.016;
+  outline = new OutlineEffect(renderer, { defaultThickness: 0.014, defaultColor: [0, 0, 0] });
+} else if (STYLE === 'blueprint') {
+  glowMat.emissiveIntensity = 0.7;  // bloom already adds glow; full intensity blows out the frame
+  const ringWire = new THREE.MeshBasicMaterial({ color: '#fde047', wireframe: true, transparent: true, opacity: 0.8 });
+  cutRings.forEach((r) => (r.material = ringWire));  // stacked glowing rings bloom into a white-out in the tunnel shot
+  WATER.set('#071a33'); scene.background = WATER; scene.fog.color.copy(WATER); scene.fog.density = 0.012;
+  const fill = new THREE.MeshBasicMaterial({ color: '#0d2b52', transparent: true, opacity: 0.35, depthWrite: false });
+  const cyan = new THREE.LineBasicMaterial({ color: '#7dd3fc' }), gold = new THREE.LineBasicMaterial({ color: '#fde047' });
+  const keep = new Set([glowMat, shockMat, jet.material, lineMat]);
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || keep.has(o.material) || o.material.isMeshBasicMaterial && o.material.blending === THREE.AdditiveBlending) return;
+    const hot = o.material === bronze || o.material === redMat || o.material === blueMat;
+    o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, o.geometry.type === 'CylinderGeometry' ? 1 : 22), hot ? gold : cyan));
+    if (!o.userData.keepMat) o.material = fill;
+  });
+  [bubbles, boxes].forEach((m) => (m.material = new THREE.MeshBasicMaterial({ color: '#7dd3fc', wireframe: true, transparent: true, opacity: 0.6 })));
+  const grid = new THREE.GridHelper(200, 100, '#1e6fb8', '#123f6e'); grid.position.y = -6; scene.add(grid);
+  const back = new THREE.GridHelper(200, 100, '#1e6fb8', '#0f355e'); back.rotation.x = Math.PI / 2; back.position.z = -12; scene.add(back);
+  composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.9, 0.5, 0.1)); composer.addPass(new OutputPass());
+}
+function renderFrame(t) {
+  shafts.forEach((m) => { m.rotation.z = 0.18 + 0.05 * Math.sin(t * 0.7 + m.userData.p); m.visible = camera.position.y < surface.position.y; });
+  if (bokeh) bokeh.uniforms.focus.value = camera.position.distanceTo(lookAt);
+  if (composer) composer.render(); else if (outline) outline.render(scene, camera); else renderer.render(scene, camera);
+}
+
 const B = [4.0, 10.25, 16.55, 22.75, 28.85, 33.9, 40.35];
 const SCENES = [s1, s2, s3, s4, s5, s6];
 window.renderAt = (t) => {
@@ -387,11 +458,13 @@ window.renderAt = (t) => {
     const above = camera.position.y > surface.position.y;
     scene.background = above ? SKY : WATER; scene.fog.color.copy(above ? SKY : WATER); scene.fog.density = above ? 0.004 : 0.03;
     surface.material.color.set(above ? '#0f4c6e' : '#5fb6d9'); surface.material.opacity = above ? 0.93 : 0.35;
+    if (STYLE === 'blueprint') { scene.background = WATER; scene.fog.color.copy(WATER); surface.material.color.set('#1e6fb8'); surface.material.opacity = 0.25; }
+    renderer.toneMappingExposure = STYLE === 'real' && above ? 0.7 : 1;
   } else if (full) hookScene(t);
   else {
     const i = Math.max(0, Math.min(5, B.findIndex((b, j) => t >= b && t < B[j + 1])));
     SCENES[i](t - B[i]);
     document.getElementById('fade').style.opacity = 1 - clamp01(Math.min(...B.map((b) => Math.abs(t - b))) / 0.22);
   }
-  renderer.render(scene, camera);
+  renderFrame(t);
 };
