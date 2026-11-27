@@ -2,8 +2,8 @@
 import json, subprocess, sys, os
 from faster_whisper import WhisperModel
 D = os.path.dirname(os.path.abspath(__file__))
-script = json.load(open(f'{D}/script.json')); src = f'{D}/../voice/out'; tmp = f'{D}/fit'; os.makedirs(tmp, exist_ok=True)
-MAX_TEMPO = 1.35
+script = json.load(open(f'{D}/script.json')); src = os.environ.get('FIT_SRC', f'{D}/../voice/out'); tmp = f'{D}/fit'; os.makedirs(tmp, exist_ok=True)
+MAX_TEMPO = 1.15  # above this the voice sounds rushed; shorten the text instead
 dur = lambda f: float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]))
 ff = lambda *a: subprocess.run(['ffmpeg', '-v', 'error', '-y', *a], check=True)
 model = WhisperModel('small', device='cpu', compute_type='int8')
@@ -12,7 +12,8 @@ for s in script:
     a, b = f"{tmp}/{s['id']}_a.wav", f"{tmp}/{s['id']}.wav"
     # trim edges, shorten long internal pauses to 0.25 s
     ff('-i', f"{src}/{s['id']}.wav", '-af', 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,'
-       'silenceremove=stop_periods=-1:stop_duration=0.25:stop_threshold=-45dB', '-ar', '44100', '-ac', '1', a)
+       'silenceremove=stop_periods=-1:stop_duration=0.5:stop_threshold=-45dB,'
+       'highpass=f=70,acompressor=threshold=-21dB:ratio=2.5:attack=8:release=120:makeup=2,equalizer=f=3200:t=q:w=1.2:g=1.5,aecho=0.8:0.85:18|29:0.07|0.05', '-ar', '44100', '-ac', '1', a)
     win = s['end'] - s['start']; tempo = max(1.0, dur(a) / win)
     if tempo > MAX_TEMPO: problems.append(f"{s['id']}: needs x{tempo:.2f} (> {MAX_TEMPO}), shorten text"); tempo = MAX_TEMPO
     ff('-i', a, '-af', f'atempo={tempo:.4f}', b)
