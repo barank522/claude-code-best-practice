@@ -3,178 +3,418 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121722">
 <title>Claude Ofis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-  :root { --bg: #0e1116; --card: #161b22cc; --line: #30363d; --text: #e6edf3; --dim: #8b949e; --ok: #3fb950; --warn: #f2994a; --err: #f85149; --acc: #d97757; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, sans-serif; overflow: hidden; }
+  :root {
+    --bg: #121722; --glass: rgba(22, 27, 38, .72); --line: rgba(255, 255, 255, .09); --text: #eef1f6; --dim: #9aa4b5;
+    --ok: #3ecf8e; --warn: #ff9f43; --err: #ff5d5d; --acc: #e0845f; --blue: #4ea8ff;
+    --font: Inter, -apple-system, system-ui, sans-serif; --mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); overflow: hidden; -webkit-tap-highlight-color: transparent; }
   #scene { position: fixed; inset: 0; }
-  .hud { position: fixed; left: 12px; right: 12px; z-index: 2; pointer-events: none; }
-  .top { top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .bottom { bottom: max(12px, env(safe-area-inset-bottom)); }
-  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 13px; backdrop-filter: blur(6px); pointer-events: auto; }
-  .chip.working { border-color: var(--ok); } .chip.waiting { border-color: var(--warn); color: var(--warn); } .chip.error { border-color: var(--err); }
-  .tabs button { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; pointer-events: auto; }
-  .tabs button.on { border-color: var(--acc); }
-  #feed { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: 12px; max-height: 26vh; overflow: hidden; backdrop-filter: blur(6px); }
-  #feed div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
-  #feed div:first-child { color: var(--text); }
-  .tag { font: 600 12px system-ui; color: #fff; background: #000a; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
-  .bubble { max-width: 160px; font-size: 12px; background: #fff; color: #111; padding: 6px 9px; border-radius: 12px; box-shadow: 0 3px 10px #0006; white-space: normal; line-height: 1.25; }
-  .bubble.waiting { background: var(--warn); color: #1a0f05; font-weight: 600; } .bubble.done { background: var(--ok); color: #04210c; } .bubble.error { background: var(--err); color: #fff; }
-  .bubble b { display: block; font-size: 11px; opacity: .7; }
-  #login { position: fixed; inset: 0; z-index: 5; display: none; place-items: center; background: var(--bg); }
-  #login form { display: grid; gap: 10px; width: min(320px, 90vw); }
-  #login input, #login button { font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d1117; color: var(--text); }
+  .glass { background: var(--glass); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+  #top { position: fixed; z-index: 3; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #head { padding: 12px 14px; display: flex; align-items: center; gap: 12px; pointer-events: auto; max-width: 520px; }
+  #head .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #f0a37f, #c9643f); display: grid; place-items: center; font-weight: 700; color: #fff; flex: none; }
+  #head .meta { min-width: 0; flex: 1; }
+  #head .title { font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  #head .sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .working .dot { background: var(--ok); color: var(--ok); animation: ping 1.6s infinite; }
+  .waiting .dot { background: var(--warn); color: var(--warn); animation: ping 1s infinite; } .waiting { color: var(--warn); }
+  .error .dot { background: var(--err); } .ended .dot, .idle .dot { background: var(--dim); }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 7px transparent; } }
+  #stats { display: flex; gap: 6px; flex-wrap: wrap; pointer-events: auto; }
+  #stats .pill b { font-weight: 700; color: var(--text); } #stats .pill { color: var(--dim); font-weight: 500; background: var(--glass); backdrop-filter: blur(10px); }
+  #tabs { display: flex; gap: 6px; flex-wrap: wrap; pointer-events: auto; }
+  #tabs button { font: 600 12px var(--font); color: var(--dim); background: var(--glass); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; backdrop-filter: blur(10px); }
+  #tabs button.on { color: var(--text); border-color: var(--acc); }
+  #bottom { position: fixed; z-index: 3; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 520px; }
+  #feed { padding: 10px 12px; }
+  #feed .row { display: grid; grid-template-columns: 58px 10px 1fr; gap: 8px; align-items: center; padding: 3px 0; font-size: 12px; color: var(--dim); }
+  #feed .row:first-child { color: var(--text); }
+  #feed .t { font: 500 11px var(--mono); opacity: .8; } #feed .c { width: 8px; height: 8px; border-radius: 3px; }
+  #feed .x { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #feed .x i { font-style: normal; color: var(--text); font-weight: 600; }
+  #card { padding: 14px; display: none; } #card.on { display: block; }
+  #card h3 { margin: 0 0 4px; font-size: 16px; display: flex; align-items: center; gap: 8px; } #card .close { margin-left: auto; background: none; border: 0; color: var(--dim); font-size: 24px; line-height: 1; padding: 0 4px; }
+  #card p { margin: 6px 0 0; color: var(--dim); font-size: 13px; } #card .tool { font: 500 12px var(--mono); color: var(--text); background: rgba(255, 255, 255, .06); border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+  .tag { font: 600 11px var(--font); color: #fff; background: rgba(12, 15, 22, .78); padding: 3px 8px; border-radius: 8px; white-space: nowrap; border: 1px solid rgba(255, 255, 255, .12); }
+  .anchor { position: relative; width: 0; height: 0; }
+  .anchor .bubble { position: absolute; left: 0; bottom: 8px; transform: translateX(-50%); width: max-content; }
+  .bubble { max-width: 170px; font: 500 12px/1.3 var(--font); background: #fff; color: #1b1f27; padding: 7px 10px; border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); border-top-color: #fff; }
+  .bubble::after { position: absolute; content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: inherit; }
+  .bubble b { display: block; font-size: 10.5px; letter-spacing: .02em; text-transform: uppercase; opacity: .55; margin-bottom: 1px; }
+  .bubble.waiting { background: var(--warn); border-top-color: var(--warn); color: #2a1503; } .bubble.waiting b { opacity: .75; }
+  .bubble.done { background: var(--ok); border-top-color: var(--ok); color: #05230f; } .bubble.error { background: var(--err); border-top-color: var(--err); color: #fff; }
+  .bubble.idle { opacity: .85; }
+  .bubble .who { font-weight: 700; font-size: 12.5px; display: flex; gap: 6px; align-items: baseline; margin-bottom: 2px; } .bubble .who span { font-weight: 500; font-size: 10.5px; opacity: .55; }
+  #login { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; background: radial-gradient(circle at 50% 30%, #222a3b, var(--bg)); }
+  #login form { display: grid; gap: 10px; width: min(330px, 88vw); padding: 22px; }
+  #login input, #login button { font: 16px var(--font); padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, .3); color: var(--text); }
+  #login button { background: var(--acc); border: 0; font-weight: 700; color: #fff; }
+  #hint { position: fixed; z-index: 2; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); font-size: 11px; color: var(--dim); opacity: .7; pointer-events: none; }
+  @media (max-width: 620px) { #hint { display: none; } .bubble { max-width: 122px; font-size: 11px; padding: 6px 8px; } .bubble .who { font-size: 11.5px; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
 </style>
 </head>
 <body>
 <div id="scene"></div>
-<div class="hud top" id="top"><span class="chip" id="conn">Bağlanıyor…</span></div>
-<div class="hud bottom"><div id="feed" aria-live="polite"></div></div>
-<div id="login"><form><label for="tk">Panel kodu</label><input id="tk" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="token"><button>Bağlan</button></form></div>
+<div id="top">
+  <div id="head" class="glass"><div class="logo">C</div><div class="meta"><div class="title">Claude Ofis</div><div class="sub" id="sub">Bağlanıyor…</div></div><span class="pill" id="status"><span class="dot"></span><span id="statusText">—</span></span></div>
+  <div id="stats"></div>
+  <div id="tabs"></div>
+</div>
+<div id="bottom"><div id="card" class="glass" role="dialog" aria-live="polite"></div><div id="feed" class="glass" aria-live="polite"></div></div>
+<div id="hint">Sürükle: döndür · tekerlek: yakınlaştır · karaktere tıkla: detay</div>
+<div id="login"><form class="glass"><div style="font-weight:700;font-size:18px">Claude Ofis</div><label for="tk" style="color:var(--dim);font-size:13px">Panel kodu</label><input id="tk" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="token"><button>Bağlan</button></form></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = (id) => document.getElementById(id);
+const TAU = Math.PI * 2;
+const STATUS = { working: 'Çalışıyor', waiting: 'Onayını bekliyor', idle: 'Boşta', error: 'Hata', ended: 'Kapandı', running: 'Çalışıyor', done: 'Bitti' };
+const TOOL_COLOR = { Bash: '#4ea8ff', Read: '#a78bfa', Edit: '#f59e0b', Write: '#f59e0b', Grep: '#22d3ee', Glob: '#22d3ee', Agent: '#e0845f', WebFetch: '#3ecf8e', WebSearch: '#3ecf8e' };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clock = new THREE.Clock();
 
 // ---------- connection (same token as the Claude Canlı panel) ----------
 const KEY = 'claude-live-token';
-const STATUS = { working: 'Çalışıyor', waiting: 'Seni bekliyor', idle: 'Boşta', error: 'Hata', ended: 'Kapandı', running: 'Çalışıyor', done: 'Bitti' };
-let token = '', es = null, state = null, chosen = null;
-const connChip = document.getElementById('conn');
+let token = '', es = null, state = null, chosen = null, skew = 0;
 try { token = localStorage.getItem(KEY) || ''; } catch {}
 if (location.hash.length > 1) { token = decodeURIComponent(location.hash.slice(1)); try { localStorage.setItem(KEY, token); } catch {} history.replaceState(null, '', location.pathname); }
-const $ = (id) => document.getElementById(id);
 function connect() {
   if (!token) { $('login').style.display = 'grid'; return; }
   if (es) es.close();
   es = new EventSource('/stream?t=' + encodeURIComponent(token));
-  es.onopen = () => setConn('Canlı', 'working');
-  es.onmessage = (e) => { state = JSON.parse(e.data); render(); };
+  es.onmessage = (e) => { state = JSON.parse(e.data); skew = Date.now() - state.now; render(); };
   es.onerror = () => {
-    setConn('Bağlantı koptu', 'error');
+    $('sub').textContent = 'Bağlantı koptu, yeniden deneniyor…';
     fetch('/ok?t=' + encodeURIComponent(token)).then((r) => { if (r.status === 401) { token = ''; connect(); } }).catch(() => {});
   };
 }
-$('login').querySelector('form').onsubmit = (e) => {
-  e.preventDefault(); token = $('tk').value.trim(); try { localStorage.setItem(KEY, token); } catch {}
-  $('login').style.display = 'none'; connect();
-};
+$('login').querySelector('form').onsubmit = (e) => { e.preventDefault(); token = $('tk').value.trim(); try { localStorage.setItem(KEY, token); } catch {} $('login').style.display = 'none'; connect(); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && token && (!es || es.readyState === 2)) connect(); });
-function setConn(text, cls) { connChip.textContent = text; connChip.className = 'chip ' + cls; }
 
-// ---------- 3D office ----------
+// ---------- renderer, camera, light ----------
 const host = $('scene');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputColorSpace = THREE.SRGBColorSpace;
 host.append(renderer.domElement);
-const labels = new CSS2DRenderer(); labels.domElement.style.cssText = 'position:fixed;inset:0;pointer-events:none';
-host.append(labels.domElement);
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#1b2130');
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200); camera.position.set(9, 11, 14);
+const labels = new CSS2DRenderer(); labels.domElement.style.cssText = 'position:fixed;inset:0;pointer-events:none'; host.append(labels.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+{ const c = document.createElement('canvas'); c.width = 2; c.height = 256; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#1d2433'); g.addColorStop(1, '#0d1018'); x.fillStyle = g; x.fillRect(0, 0, 2, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.8, -0.5); controls.enableDamping = true; controls.maxPolarAngle = 1.35; controls.minDistance = 5; controls.maxDistance = 40;
-scene.add(new THREE.HemisphereLight('#fff6e8', '#3a4458', 1.6));
-const sun = new THREE.DirectionalLight('#ffffff', 2); sun.position.set(6, 14, 8); sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 }); scene.add(sun);
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: 1.32, minPolarAngle: 0.35, minDistance: 6, maxDistance: 34, enablePan: false, autoRotateSpeed: 0.35 });
+scene.add(new THREE.HemisphereLight('#fff3e2', '#4a3f38', 1.15));
+const sun = new THREE.DirectionalLight('#ffe7c4', 2.3); sun.position.set(-7, 13, 9); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.radius = 4;
+Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 40 }); scene.add(sun);
 
-const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
-const box = (w, h, d, m, x = 0, y = 0, z = 0, parent = scene) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; parent.add(b); return b; };
-// room
-box(24, 0.2, 18, mat('#c9a77c'), 0, -0.1, -2);
-box(24, 5, 0.2, mat('#e8e3da'), 0, 2.5, -11);
-box(0.2, 5, 18, mat('#ded8cc'), -12, 2.5, -2);
-box(6, 2.4, 0.05, mat('#9fd3ff', { emissive: '#6fb6e8', emissiveIntensity: 0.5 }), 3, 2.8, -10.88);
-box(6, 2.4, 0.05, mat('#9fd3ff', { emissive: '#6fb6e8', emissiveIntensity: 0.5 }), -5, 2.8, -10.88);
-for (const [x, z] of [[-11, -10], [11, -10], [-11, 5]]) { box(0.6, 0.7, 0.6, mat('#8a5a3c'), x, 0.35, z); const p = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), mat('#3f8f4f')); p.position.set(x, 1.2, z); scene.add(p); }
-const logo = document.createElement('div'); logo.className = 'tag'; logo.style.fontSize = '15px'; logo.textContent = 'Claude Ofis';
-const logoObj = new CSS2DObject(logo); logoObj.position.set(-1, 4.1, -10.8); scene.add(logoObj);
+// ---------- helpers ----------
+const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...o });
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent = scene) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+const rbox = (w, h, d, r = 0.06) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2));
+function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw(x, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData = { c, x }; return t; }
 
-const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
-const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-function makeDesk(x, z, name, color) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
-  box(2.2, 0.1, 1.1, mat('#6b4f3a'), 0, 0.95, 0, g);
-  for (const [lx, lz] of [[-1, -0.45], [1, -0.45], [-1, 0.45], [1, 0.45]]) box(0.08, 0.95, 0.08, mat('#3b2f27'), lx, 0.47, lz, g);
-  const screen = box(0.9, 0.55, 0.05, mat('#111', { emissive: '#000' }), 0, 1.4, -0.35, g);
-  box(0.1, 0.3, 0.1, mat('#222'), 0, 1.1, -0.35, g);
-  box(0.7, 0.04, 0.25, mat('#2b2b2b'), 0, 1.02, 0.1, g);
-  box(0.8, 0.1, 0.8, mat('#2f3542'), 0, 0.55, 0.95, g); box(0.8, 0.8, 0.1, mat('#2f3542'), 0, 0.95, 1.35, g);
-  // character
-  const person = new THREE.Group(); person.position.set(0, 0.6, 0.95); g.add(person);
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.45, 6, 16), mat(color)); body.position.y = 0.55; body.castShadow = true; person.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), mat(SKIN[hash(name) % SKIN.length])); head.position.y = 1.18; person.add(head);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 16, 0, Math.PI * 2, 0, 1.3), mat(['#2b1d14', '#e6c36a', '#111', '#7a3b1f'][hash(name) % 4])); hair.position.y = 1.2; person.add(hair);
-  for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), mat('#111')); eye.position.set(s * 0.08, 1.2, -0.21); person.add(eye); }
-  const arms = [-1, 1].map((s) => { const a = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.4, 4, 8), mat(color)); a.position.set(s * 0.33, 0.7, -0.2); a.rotation.x = -1.1; person.add(a); return a; });
-  const tagEl = document.createElement('div'); tagEl.className = 'tag'; tagEl.textContent = name;
-  const tag = new CSS2DObject(tagEl); tag.position.set(0, 1.65, 0); person.add(tag);
-  const bubEl = document.createElement('div'); bubEl.className = 'bubble';
-  const bub = new CSS2DObject(bubEl); bub.position.set(0, 2.25, 0); person.add(bub);
-  return { g, person, head, arms, screen, tagEl, bubEl, status: 'idle', seed: hash(name) % 100 };
+// ---------- room ----------
+const RW = 26, RD = 20, BACK = -11, LEFT = -13, DOOR = new THREE.Vector3(12.2, 0, 5.5);
+const planks = canvasTex(1024, 1024, (x, w) => {
+  const tones = ['#c99c6d', '#c3946a', '#cfa476', '#bd8e62', '#d2a87b'];
+  for (let r = 0; r < 16; r++) for (let o = (r % 2) * -128, i = 0; o < w; o += 256, i++) {
+    x.fillStyle = tones[(r * 7 + i * 3) % tones.length]; x.fillRect(o, r * 64, 256, 64);
+    x.fillStyle = 'rgba(80,50,25,.10)'; for (let k = 0; k < 6; k++) x.fillRect(o + 10, r * 64 + 8 + k * 9, 236, 1);
+    x.fillStyle = 'rgba(60,35,15,.45)'; x.fillRect(o, r * 64, 2, 64); x.fillRect(o, r * 64, 256, 2);
+  }
+});
+planks.wrapS = planks.wrapT = THREE.RepeatWrapping; planks.repeat.set(3, 2.4);
+mesh(new THREE.BoxGeometry(RW, 0.3, RD), M('#ffffff', { map: planks, roughness: 0.55 }), 0, -0.15, -1);
+mesh(new THREE.BoxGeometry(RW, 6, 0.3), M('#ece4d8'), 0, 3, BACK);
+mesh(new THREE.BoxGeometry(0.3, 6, RD), M('#e4dbcd'), LEFT, 3, -1);
+mesh(new THREE.BoxGeometry(RW, 0.25, 0.06), M('#8c6a4f'), 0, 0.12, BACK + 0.17);
+mesh(new THREE.BoxGeometry(0.06, 0.25, RD), M('#8c6a4f'), LEFT + 0.17, 0.12, -1);
+mesh(new THREE.CylinderGeometry(5.6, 5.6, 0.03, 64), M('#36506b', { roughness: 1 }), 0, 0.015, -3.2).scale.set(1.35, 1, 1);
+mesh(new THREE.CylinderGeometry(5.1, 5.1, 0.035, 64), M('#46668a', { roughness: 1 }), 0, 0.02, -3.2).scale.set(1.35, 1, 1);
+// window with skyline
+const skyTex = canvasTex(1024, 384, (x, w, h) => {
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#7fb8f0'); g.addColorStop(1, '#f6d3a8'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  let seed = 3; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) { const bw = 30 + r() * 60, bh = 80 + r() * 210, bx = i * 40 - 20 + r() * 20; x.fillStyle = ['#5d6f8c', '#6c7e99', '#52617b'][i % 3]; x.fillRect(bx, h - bh, bw, bh);
+    x.fillStyle = 'rgba(255,236,180,.55)'; for (let k = 0; k < 14; k++) if (r() > 0.6) x.fillRect(bx + 4 + (k % 3) * (bw / 3), h - bh + 10 + Math.floor(k / 3) * 22, 6, 9); }
+});
+for (const wx of [-6.5, 4]) {
+  mesh(new THREE.PlaneGeometry(7, 2.8), new THREE.MeshBasicMaterial({ map: skyTex }), wx, 3.3, BACK + 0.16);
+  const fr = M('#f7f3ec'); mesh(rbox(7.3, 0.18, 0.2), fr, wx, 1.86, BACK + 0.2); mesh(rbox(7.3, 0.18, 0.2), fr, wx, 4.74, BACK + 0.2);
+  for (const dx of [-3.6, 0, 3.6]) mesh(rbox(0.16, 3, 0.2), fr, wx + dx, 3.3, BACK + 0.2);
+  mesh(rbox(7.5, 0.1, 0.45), fr, wx, 1.75, BACK + 0.35);
 }
-const desks = new Map(); // key -> desk
-function slot(i) { // 0 = Claude's desk at the front; helpers fill rows behind
-  if (i === 0) return [0, 3];
+// whiteboard showing the task
+const boardTex = canvasTex(1024, 640, () => {});
+mesh(rbox(4.6, 2.9, 0.12), M('#c9ced6', { metalness: 0.4, roughness: 0.4 }), LEFT + 0.25, 3.1, -3).rotation.y = Math.PI / 2;
+mesh(new THREE.PlaneGeometry(4.35, 2.68), M('#ffffff', { map: boardTex, roughness: 0.35 }), LEFT + 0.33, 3.1, -3).rotation.y = Math.PI / 2;
+let boardKey = '';
+function drawBoard(task, lines) {
+  const k = task + lines.join(); if (k === boardKey) return; boardKey = k;
+  const { c, x } = boardTex.userData; x.fillStyle = '#fbfbf8'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#e0845f'; x.font = '700 46px Inter, sans-serif'; x.fillText('Şu anki görev', 48, 84);
+  x.fillStyle = '#1f2633'; x.font = '500 38px Inter, sans-serif';
+  let line = '', y = 150;
+  for (const w of String(task || '—').split(/\s+/)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > 920) { x.fillText(line, 48, y); y += 50; line = w; if (y > 340) { line += ' …'; break; } } else line = t; }
+  if (y <= 390) x.fillText(line, 48, y);
+  x.strokeStyle = '#d5d9e0'; x.lineWidth = 3; x.beginPath(); x.moveTo(48, 430); x.lineTo(976, 430); x.stroke();
+  x.font = '600 34px Inter, sans-serif'; lines.forEach((l, i) => { x.fillStyle = ['#3e7bd6', '#2a9d68', '#c0632f', '#7c5cc4'][i % 4]; x.fillText(l, 48 + (i % 2) * 470, 500 + Math.floor(i / 2) * 60); });
+  boardTex.needsUpdate = true;
+}
+// wall clock (real time)
+const clockTex = canvasTex(256, 256, () => {});
+mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.08, 48), M('#2b2f38'), 8.8, 4.3, BACK + 0.2).rotation.x = Math.PI / 2;
+mesh(new THREE.CircleGeometry(0.64, 48), new THREE.MeshBasicMaterial({ map: clockTex }), 8.8, 4.3, BACK + 0.25);
+function drawClock() {
+  const { x } = clockTex.userData, d = new Date(); x.fillStyle = '#fbfaf6'; x.fillRect(0, 0, 256, 256); x.translate(128, 128);
+  x.fillStyle = '#2b2f38'; for (let i = 0; i < 12; i++) { x.rotate(Math.PI / 6); x.fillRect(-3, -112, 6, i % 3 === 2 ? 22 : 12); }
+  const hand = (a, len, wd, col) => { x.save(); x.rotate(a); x.fillStyle = col; x.fillRect(-wd / 2, -len, wd, len + 14); x.restore(); };
+  hand(((d.getHours() % 12) + d.getMinutes() / 60) * Math.PI / 6, 62, 9, '#2b2f38'); hand(d.getMinutes() * Math.PI / 30, 92, 6, '#2b2f38'); hand(d.getSeconds() * Math.PI / 30, 98, 2, '#e0845f');
+  x.setTransform(1, 0, 0, 1, 0, 0); clockTex.needsUpdate = true;
+}
+drawClock(); setInterval(drawClock, 1000);
+// bookshelf
+{ const g = new THREE.Group(); g.position.set(-9.5, 0, BACK + 0.6); scene.add(g); const wood = M('#7a5a43');
+  mesh(rbox(3.2, 3.6, 0.7, 0.04), wood, 0, 1.8, 0, g); mesh(new THREE.BoxGeometry(3, 3.4, 0.6), M('#5a4232'), 0, 1.8, 0.06, g);
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const cols = ['#c0392b', '#2e86c1', '#e0b33d', '#27ae60', '#8e44ad', '#ecf0f1', '#d35400'];
+  for (let s = 0; s < 4; s++) { mesh(new THREE.BoxGeometry(3, 0.06, 0.62), wood, 0, 0.35 + s * 0.85, 0.06, g);
+    for (let bx = -1.4; bx < 1.35;) { const bw = 0.1 + r() * 0.12, bh = 0.45 + r() * 0.3; mesh(new THREE.BoxGeometry(bw, bh, 0.42), M(cols[Math.floor(r() * cols.length)]), bx + bw / 2, 0.38 + s * 0.85 + bh / 2, 0.05, g).rotation.z = r() > 0.85 ? 0.15 : 0; bx += bw + 0.015; } } }
+// plants
+function plant(x, z, s = 1) { const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g);
+  mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.8, 24), M('#d9cbb8', { roughness: 0.9 }), 0, 0.4, 0, g); mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 24), M('#4a3626'), 0, 0.78, 0, g);
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, leaf = mesh(new THREE.SphereGeometry(0.28, 12, 8), M(i % 2 ? '#3f9b5a' : '#2f8049', { roughness: 0.6 }), Math.cos(a) * 0.3, 1.1 + (i % 3) * 0.3, Math.sin(a) * 0.3, g); leaf.scale.set(0.7, 1.6, 0.35); leaf.rotation.set(Math.sin(a) * 0.5, a, Math.cos(a) * 0.5); } }
+plant(LEFT + 1, BACK + 1, 1.2); plant(11.5, BACK + 1); plant(LEFT + 1, 6.5, 0.9); plant(11.5, 1.5, 0.8);
+// coffee corner
+{ const g = new THREE.Group(); g.position.set(10.6, 0, -6); scene.add(g);
+  mesh(rbox(1.6, 1.1, 1, 0.05), M('#f1ede6'), 0, 0.55, 0, g); mesh(rbox(1.7, 0.08, 1.1, 0.03), M('#2d2f36'), 0, 1.14, 0, g);
+  mesh(rbox(0.6, 0.75, 0.5, 0.06), M('#30343d', { metalness: 0.5, roughness: 0.35 }), -0.3, 1.55, -0.1, g); mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.14, 16), M('#ffffff'), -0.3, 1.25, 0.12, g);
+  mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.15, 16), M('#e0845f'), 0.35, 1.26, 0.1, g); mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.15, 16), M('#4ea8ff'), 0.6, 1.26, 0.1, g); }
+// door (agents walk in here)
+mesh(rbox(0.25, 4.2, 2.2, 0.03), M('#f7f3ec'), 12.9, 2.1, DOOR.z);
+mesh(new THREE.BoxGeometry(0.12, 3.9, 1.9), M('#9a6b4b'), 12.95, 1.95, DOOR.z);
+mesh(new THREE.SphereGeometry(0.06, 12, 8), M('#d4af37', { metalness: 1, roughness: 0.3 }), 12.86, 1.9, DOOR.z - 0.7);
+// pendant lamps
+for (const [lx, lz] of [[-4, -3], [4, -3], [0, 2.8]]) {
+  mesh(new THREE.CylinderGeometry(0.015, 0.015, 2, 6), M('#222'), lx, 6, lz);
+  mesh(new THREE.ConeGeometry(0.55, 0.45, 32, 1, true), M('#2e3440', { side: THREE.DoubleSide, metalness: 0.3 }), lx, 4.85, lz);
+  mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: '#fff1d0' }), lx, 4.66, lz).castShadow = false;
+  const pl = new THREE.PointLight('#ffd9a0', 6, 9, 1.6); pl.position.set(lx, 4.5, lz); scene.add(pl);
+}
+
+// ---------- desk + character ----------
+const SKIN = ['#f3c79b', '#e7b07f', '#c98d5c', '#8f5b3a', '#ffdcbc'], HAIR = ['#2b1d14', '#e6c36a', '#141414', '#7a3b1f', '#b8b8b8', '#4a2a1a'];
+const CODE = ['#7dd3fc', '#c4b5fd', '#fcd34d', '#86efac', '#f9a8d4', '#e5e7eb'];
+function makeScreen() {
+  const tex = canvasTex(320, 200, () => {});
+  tex.userData.lines = Array.from({ length: 14 }, (_, i) => ({ ind: (i * 7) % 4, w: 40 + ((i * 53) % 180), c: CODE[i % CODE.length] })); tex.userData.off = 0;
+  return tex;
+}
+function drawScreen(tex, status, tool, dt) {
+  const { x } = tex.userData; x.fillStyle = '#0f1420'; x.fillRect(0, 0, 320, 200);
+  if (status === 'working') {
+    tex.userData.off = (tex.userData.off + dt * 26) % 14;
+    x.fillStyle = '#1b2333'; x.fillRect(0, 0, 320, 30); x.fillStyle = TOOL_COLOR[tool] || '#7dd3fc'; x.font = '600 17px JetBrains Mono, monospace'; x.fillText('▶ ' + (tool || 'düşünüyor'), 10, 21);
+    const base = Math.floor(tex.userData.off);
+    for (let i = 0; i < 12; i++) { const l = tex.userData.lines[(i + base) % 14]; x.fillStyle = l.c; x.globalAlpha = 0.85; x.fillRect(14 + l.ind * 16, 40 + i * 13 - (tex.userData.off % 1) * 13, l.w, 6); }
+    x.globalAlpha = 1; if (Math.floor(performance.now() / 450) % 2) { x.fillStyle = '#fff'; x.fillRect(14, 186, 9, 3); }
+  } else if (status === 'waiting') { x.fillStyle = '#ff9f43'; x.fillRect(0, 0, 320, 200); x.fillStyle = '#2a1503'; x.font = '800 70px Inter, sans-serif'; x.fillText('!', 148, 105); x.font = '700 19px Inter, sans-serif'; x.fillText('Onay bekleniyor', 86, 150); }
+  else if (status === 'done') { x.fillStyle = '#123524'; x.fillRect(0, 0, 320, 200); x.strokeStyle = '#3ecf8e'; x.lineWidth = 12; x.beginPath(); x.moveTo(115, 100); x.lineTo(148, 132); x.lineTo(208, 70); x.stroke(); }
+  else if (status === 'error') { x.fillStyle = '#3a1416'; x.fillRect(0, 0, 320, 200); x.fillStyle = '#ff5d5d'; x.font = '800 60px Inter, sans-serif'; x.fillText('×', 140, 120); }
+  else { x.fillStyle = '#e0845f'; x.globalAlpha = 0.35; x.font = '700 40px Inter, sans-serif'; x.fillText('Claude', 92, 115); x.globalAlpha = 1; }
+  tex.needsUpdate = true;
+}
+function makeChair(parent) {
+  const g = new THREE.Group(); parent.add(g); const dark = M('#2f3441', { roughness: 0.6 }), metal = M('#9aa0aa', { metalness: 0.8, roughness: 0.3 });
+  mesh(rbox(0.85, 0.14, 0.8, 0.06), dark, 0, 0.62, 0, g); mesh(rbox(0.8, 0.85, 0.12, 0.06), dark, 0, 1.12, 0.38, g);
+  mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 12), metal, 0, 0.35, 0, g);
+  for (let i = 0; i < 5; i++) { const a = (i * TAU) / 5; mesh(new THREE.BoxGeometry(0.06, 0.05, 0.42), metal, Math.sin(a) * 0.2, 0.12, Math.cos(a) * 0.2, g).rotation.y = a;
+    mesh(new THREE.SphereGeometry(0.05, 10, 8), dark, Math.sin(a) * 0.4, 0.05, Math.cos(a) * 0.4, g); }
+  return g;
+}
+function makeCharacter(name, shirt) {
+  const h = hash(name), p = new THREE.Group(), skin = M(SKIN[h % SKIN.length], { roughness: 0.6 }), pants = M('#33405a'), top = M(shirt, { roughness: 0.65 });
+  const hips = new THREE.Group(); hips.position.y = 0.72; p.add(hips);
+  mesh(new THREE.CapsuleGeometry(0.27, 0.36, 8, 20), top, 0, 0.32, 0, hips).scale.set(1, 1, 0.82);
+  const legs = [-1, 1].map((s) => { const hip = new THREE.Group(); hip.position.set(s * 0.13, 0, 0); hips.add(hip); mesh(new THREE.CapsuleGeometry(0.1, 0.38, 6, 12), pants, 0, -0.28, 0, hip);
+    mesh(rbox(0.16, 0.1, 0.28, 0.04), M('#22252d'), 0, -0.55, -0.06, hip); return hip; });
+  const head = new THREE.Group(); head.position.y = 0.98; hips.add(head);
+  mesh(new THREE.SphereGeometry(0.33, 28, 20), skin, 0, 0, 0, head);
+  mesh(new THREE.SphereGeometry(0.345, 28, 20, 0, TAU, 0, 1.25 + (h % 3) * 0.12), M(HAIR[h % HAIR.length], { roughness: 0.8 }), 0, 0.02, 0.02, head).rotation.x = -0.25;
+  const eyes = [-1, 1].map((s) => { const e = mesh(new THREE.SphereGeometry(0.045, 12, 10), M('#1a1d24', { roughness: 0.2 }), s * 0.11, 0.03, -0.3, head);
+    mesh(new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff' }), 0.012, 0.016, -0.035, e); return e; });
+  const mouth = mesh(new THREE.TorusGeometry(0.06, 0.013, 8, 20, Math.PI), M('#7a3a2e'), 0, -0.1, -0.3, head); mouth.rotation.z = Math.PI;
+  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.06, 12, 10), M('#f2a199', { roughness: 0.9, transparent: true, opacity: 0.5 }), s * 0.2, -0.06, -0.24, head);
+  const arms = [-1, 1].map((s) => { const sh = new THREE.Group(); sh.position.set(s * 0.33, 0.52, 0); hips.add(sh); mesh(new THREE.CapsuleGeometry(0.075, 0.34, 6, 12), top, 0, -0.22, 0, sh); mesh(new THREE.SphereGeometry(0.075, 12, 10), skin, 0, -0.46, 0, sh); return sh; });
+  return { root: p, hips, legs, head, eyes, mouth, arms };
+}
+function confetti(parent) {
+  const g = new THREE.Group(); parent.add(g); const cols = ['#ff5d5d', '#ffd166', '#3ecf8e', '#4ea8ff', '#c084fc', '#e0845f'];
+  for (let i = 0; i < 46; i++) { const m = mesh(new THREE.PlaneGeometry(0.09, 0.14), new THREE.MeshBasicMaterial({ color: cols[i % cols.length], side: THREE.DoubleSide }), 0, 2.2, 0.9, g);
+    m.castShadow = false; const a = Math.random() * TAU, sp = 1.6 + Math.random() * 2.2; m.userData.v = new THREE.Vector3(Math.cos(a) * sp * 0.5, 3 + Math.random() * 2.5, Math.sin(a) * sp * 0.5); m.userData.r = new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0); }
+  g.userData.t0 = clock.elapsedTime; return g;
+}
+const desks = new Map(), pickables = [];
+const DESK_YAW = () => (innerWidth < innerHeight ? Math.PI / 2 + 0.35 : Math.PI / 2 + 0.95);
+function makeDesk(x, z, info, entering, lift = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = DESK_YAW(); scene.add(g); g.updateMatrixWorld();  // 3/4 side view: face and screen both visible
+  const wood = M('#8a6447', { roughness: 0.5 }), metal = M('#c9ced6', { metalness: 0.7, roughness: 0.3 });
+  mesh(rbox(2.3, 0.09, 1.15, 0.04), wood, 0, 1.0, 0, g);
+  for (const lx of [-1.02, 1.02]) { mesh(new THREE.BoxGeometry(0.07, 0.96, 0.07), metal, lx, 0.48, -0.45, g); mesh(new THREE.BoxGeometry(0.07, 0.96, 0.07), metal, lx, 0.48, 0.45, g); }
+  mesh(rbox(1.05, 0.66, 0.06, 0.03), M('#1a1d24', { roughness: 0.4 }), 0, 1.53, -0.38, g);
+  const screenTex = makeScreen(); mesh(new THREE.PlaneGeometry(0.97, 0.58), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }), 0, 1.53, -0.345, g).castShadow = false;
+  mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), metal, 0, 1.12, -0.42, g); mesh(rbox(0.32, 0.03, 0.2, 0.01), metal, 0, 1.06, -0.42, g);
+  const glow = new THREE.PointLight('#4ea8ff', 0, 2.2, 2); glow.position.set(0, 1.5, -0.15); g.add(glow);
+  mesh(rbox(0.72, 0.04, 0.24, 0.02), M('#e7e9ee'), 0, 1.065, 0.05, g); mesh(rbox(0.1, 0.04, 0.16, 0.03), M('#e7e9ee'), 0.55, 1.065, 0.08, g);
+  let steam = null;
+  if (info.key === 'main') { mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.17, 18), M('#e0845f'), -0.75, 1.13, 0.05, g);
+    steam = [0, 1, 2].map((i) => { const s = mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5 }), -0.75, 1.3, 0.05, g); s.castShadow = false; s.userData.p = i / 3; return s; }); }
+  makeChair(g).position.set(0, 0, 0.95);
+  const ch = makeCharacter(info.name, info.color); ch.root.scale.setScalar(1.15); g.add(ch.root);
+  const seat = new THREE.Vector3(0, 0, 0.95);
+  ch.root.traverse((o) => { if (o.isMesh) { o.userData.deskKey = info.key; pickables.push(o); } });
+  const anchor = document.createElement('div'); anchor.className = 'anchor'; const bubEl = document.createElement('div'); bubEl.className = 'bubble'; anchor.append(bubEl);
+  const bub = new CSS2DObject(anchor); bub.position.set(0, 2.15 + lift, 0); ch.root.add(bub);  // the bubble's tail, not its centre, sits on this point
+  const d = { key: info.key, g, ch, seat, screenTex, glow, steam, bubEl, status: 'idle', tool: '', seed: hash(info.key) % 100, prev: '', blink: 2 + Math.random() * 3, fx: null,
+    walk: entering ? { from: g.worldToLocal(DOOR.clone()), t0: clock.elapsedTime, dur: 3.2 } : null };
+  ch.root.position.copy(d.walk ? d.walk.from : seat);
+  return d;
+}
+function dropDesk(d) { d.g.traverse((o) => o.isCSS2DObject && o.element.remove()); scene.remove(d.g); for (let i = pickables.length - 1; i >= 0; i--) if (pickables[i].userData.deskKey === d.key) pickables.splice(i, 1); }
+function resetDesks() { for (const d of desks.values()) dropDesk(d); desks.clear(); selected = null; showCard(); }
+function slot(i) {
+  if (i === 0) return [0, 3.1];
   const n = innerWidth < innerHeight ? 3 : 4, k = i - 1, row = Math.floor(k / n), col = k % n;  // narrow phone screens get 3 desks per row
-  return [(col - (n - 1) / 2) * (n === 3 ? 2.8 : 3.2), -1 - row * 3];
+  return [(col - (n - 1) / 2) * (n === 3 ? 3.1 : 3.5), -1.4 - row * 3.6];
 }
 
 // ---------- state -> office ----------
-const esc = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-const ago = (t) => { const s = Math.max(0, Math.round((state.now - t) / 1000)); return s < 60 ? s + ' sn' : Math.round(s / 60) + ' dk'; };
+let people = [], selected = null, firstRender = true, sess = null;
+const fmtDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + ' sn' : s < 3600 ? Math.floor(s / 60) + ' dk' : Math.floor(s / 3600) + ' sa ' + Math.floor((s % 3600) / 60) + ' dk'; };
+const nowSrv = () => Date.now() - skew;
 function render() {
   const list = state.sessions || [];
-  if (!list.length) { setConn('Oturum yok', 'idle'); return; }
+  if (!list.length) { $('sub').textContent = 'Aktif oturum yok'; $('statusText').textContent = 'Boşta'; $('status').className = 'pill idle'; return; }
   if (!chosen || !list.some((s) => s.id === chosen)) chosen = list[0].id;
-  const s = list.find((x) => x.id === chosen);
-  const top = $('top'); top.innerHTML = '';
-  const st = document.createElement('span'); st.className = 'chip ' + s.status; st.textContent = `${s.project} · ${STATUS[s.status] || s.status} · ${s.tools} araç`; top.append(connChip, st);
-  if (list.length > 1) { const t = document.createElement('span'); t.className = 'tabs'; for (const x of list) { const b = document.createElement('button'); b.textContent = x.project; b.className = x.id === chosen ? 'on' : ''; b.onclick = () => { chosen = x.id; resetDesks(); render(); }; t.append(b); } top.append(t); }
-  // people: Claude + every sub-agent (running first, then the most recent finished ones)
+  const s = sess = list.find((x) => x.id === chosen);
+  $('sub').textContent = s.project + (s.model ? ' · ' + s.model : '');
+  $('status').className = 'pill ' + s.status; $('statusText').textContent = STATUS[s.status] || s.status;
+  const live = s.agents.filter((a) => a.status !== 'done').length;
+  $('stats').innerHTML = `<span class="pill"><b>${s.tools}</b> araç</span><span class="pill"><b>${s.agents.length}</b> alt ajan${live ? ` · <b>${live}</b> aktif` : ''}</span><span class="pill" id="elapsed"><b>${fmtDur(nowSrv() - s.startedAt)}</b></span>` + (s.errors ? `<span class="pill" style="color:var(--err)"><b>${s.errors}</b> hata</span>` : '');
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  if (list.length > 1) for (const x of list) { const b = document.createElement('button'); b.textContent = x.project; b.className = x.id === chosen ? 'on' : ''; b.onclick = () => { chosen = x.id; resetDesks(); firstRender = true; render(); }; tabs.append(b); }
+  drawBoard(s.prompt, [`Araç: ${s.tools}`, `Alt ajan: ${s.agents.length}`, `Durum: ${STATUS[s.status] || s.status}`, `Hata: ${s.errors || 0}`]);
   const agents = [...s.agents].sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.startedAt - a.startedAt).slice(0, 11);
-  const people = [{ key: 'main', name: 'Claude', color: '#d97757', status: s.status, running: s.running, desc: s.prompt, tools: s.tools }]
-    .concat(agents.map((a) => ({ key: a.id, name: a.type, color: '#' + new THREE.Color().setHSL((hash(a.type) % 360) / 360, 0.55, 0.55).getHexString(), status: a.status, running: a.running, desc: a.desc, result: a.result, tools: a.tools })));
+  people = [{ key: 'main', name: 'Claude', color: '#e0845f', status: s.status, running: s.running, desc: s.prompt, result: s.message, tools: s.tools, startedAt: s.startedAt }]
+    .concat(agents.map((a) => ({ key: a.id, name: a.type, color: '#' + new THREE.Color().setHSL((hash(a.type) % 360) / 360, 0.55, 0.58).getHexString(), status: a.status, running: a.running, desc: a.desc, result: a.result, tools: a.tools, startedAt: a.startedAt, endedAt: a.endedAt })));
   const keep = new Set(people.map((p) => p.key));
   for (const [k, d] of desks) if (!keep.has(k)) { dropDesk(d); desks.delete(k); }
-  people.forEach((p) => {
+  for (const p of people) {
     let d = desks.get(p.key);
-    if (!d) { const [x, z] = slot(desks.size); d = makeDesk(x, z, p.name, p.color); desks.set(p.key, d); }
-    d.status = p.status === 'running' ? 'working' : p.status;
-    const now = p.running && p.running[0];
+    if (!d) { const [x, z] = slot(desks.size); d = makeDesk(x, z, p, !firstRender && p.key !== 'main' && p.status !== 'done', desks.size % 2 ? 0.6 : 0); desks.set(p.key, d); }
+    const st = p.status === 'running' ? 'working' : p.status, now = p.running && p.running[0];
+    if (st === 'done' && d.prev && d.prev !== 'done' && !reduced) d.fx = confetti(d.g);
+    d.prev = d.status = st; d.tool = now ? now.name : '';
     let html;
-    if (d.status === 'waiting') html = '<b>Onayını bekliyor</b>' + esc(now ? now.name + ' · ' + now.detail : 'İzin istiyor');
-    else if (d.status === 'done') html = '<b>Bitti ✓</b>' + esc((p.result || p.desc || '').slice(0, 90));
-    else if (d.status === 'error') html = '<b>Hata</b>' + esc((p.desc || '').slice(0, 80));
-    else if (now) html = `<b>${esc(now.name)} · ${ago(now.at)}</b>` + esc(now.detail).slice(0, 110) + (p.running.length > 1 ? `<br><b>+${p.running.length - 1} iş daha</b>` : '');
-    else html = '<b>' + (STATUS[d.status] || d.status) + '</b>' + esc((p.desc || '').slice(0, 80));
-    d.bubEl.innerHTML = html; d.bubEl.className = 'bubble ' + d.status;
-    d.tagEl.textContent = `${p.name} · ${p.tools} araç`;
-  });
-  $('feed').innerHTML = (state.feed || []).filter((f) => f.sid === chosen).slice(-6).reverse()
-    .map((f) => `<div>${new Date(f.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${esc(f.who)} · ${esc(f.text)}</div>`).join('');
-  document.title = s.status === 'waiting' ? '⏳ Seni bekliyor · Claude Ofis' : 'Claude Ofis';
-}
-function dropDesk(d) { d.g.traverse((o) => o.isCSS2DObject && o.element.remove()); scene.remove(d.g); } // CSS2D labels live in the DOM, not the scene
-function resetDesks() { for (const d of desks.values()) dropDesk(d); desks.clear(); }
-
-// ---------- animation ----------
-const SCREEN = { working: '#3fb9ff', waiting: '#f2994a', done: '#3fb950', error: '#f85149', idle: '#1d2633', ended: '#111' };
-const clock = new THREE.Clock();
-function frame() {
-  const t = clock.getElapsedTime();
-  for (const d of desks.values()) {
-    const s = d.status, ph = t * 9 + d.seed;
-    d.screen.material.emissive.set(SCREEN[s] || '#000'); d.screen.material.emissiveIntensity = s === 'working' ? 0.7 + 0.3 * Math.sin(t * 6 + d.seed) : 0.6;
-    if (s === 'working') { d.person.position.y = 0.6; d.arms[0].rotation.x = -1.1 + 0.25 * Math.sin(ph); d.arms[1].rotation.x = -1.1 + 0.25 * Math.sin(ph + 2); d.arms[1].rotation.z = 0; d.head.rotation.x = 0.08 * Math.sin(t * 2); }
-    else if (s === 'waiting') { d.person.position.y = 1.0 + 0.12 * Math.abs(Math.sin(t * 4)); d.arms[1].rotation.x = -3; d.arms[1].rotation.z = 0.4 * Math.sin(t * 8); d.arms[0].rotation.x = 0; }
-    else if (s === 'done') { d.person.position.y = 0.6; d.arms.forEach((a) => (a.rotation.x = -0.2)); d.head.rotation.x = -0.15; }
-    else { d.person.position.y = 0.6; d.arms.forEach((a) => (a.rotation.x = -0.4)); d.head.rotation.x = 0.1 * Math.sin(t * 0.7); }
+    if (st === 'waiting') html = `<b>Onayını bekliyor</b>${esc(now ? now.name + ' · ' + now.detail : 'İzin istiyor')}`;
+    else if (st === 'done') html = `<b>Bitti ✓</b>${esc((p.result || p.desc || '').slice(0, 90))}`;
+    else if (st === 'error') html = `<b>Hata</b>${esc((p.desc || '').slice(0, 80))}`;
+    else if (now) html = `<b>${esc(now.name)} · ${fmtDur(nowSrv() - now.at)}</b>${esc(String(now.detail || '').slice(0, 96))}${p.running.length > 1 ? `<b style="margin-top:3px">+${p.running.length - 1} iş daha</b>` : ''}`;
+    else html = `<b>${STATUS[st] || st}</b>${esc((p.desc || '').slice(0, 70))}`;
+    d.bubEl.innerHTML = `<div class="who">${esc(p.name)}<span>${p.tools} araç</span></div>` + html; d.bubEl.className = 'bubble ' + st;
   }
+  firstRender = false;
+  $('feed').innerHTML = (state.feed || []).filter((f) => f.sid === chosen).slice(-5).reverse().map((f) => {
+    const tool = (String(f.text).match(/^(\w+) ·/) || [])[1], col = TOOL_COLOR[tool] || (f.ev === 'UserPromptSubmit' ? '#e0845f' : /Stop|bitti/.test(f.ev + f.text) ? '#3ecf8e' : '#9aa4b5');
+    return `<div class="row"><span class="t">${new Date(f.t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span><span class="c" style="background:${col}"></span><span class="x"><i>${esc(f.who === 'ana' ? 'Claude' : f.who)}</i> · ${esc(f.text)}</span></div>`;
+  }).join('') || '<div class="row"><span></span><span></span><span class="x">Henüz olay yok</span></div>';
+  showCard();
+  document.title = s.status === 'waiting' ? '⏳ Onayını bekliyor · Claude Ofis' : 'Claude Ofis';
+}
+function showCard() {
+  const c = $('card'), p = selected && people.find((x) => x.key === selected);
+  if (!p) { c.className = 'glass'; $('feed').style.display = ''; return; }
+  const st = p.status === 'running' ? 'working' : p.status;
+  c.innerHTML = `<h3><span class="pill ${st}"><span class="dot"></span>${STATUS[st] || st}</span>${esc(p.name)}<button class="close" aria-label="Kapat">×</button></h3>`
+    + (p.desc ? `<p>${esc(p.desc.slice(0, 220))}</p>` : '')
+    + (p.running || []).slice(0, 3).map((r) => `<div class="tool">${esc(r.name)} · ${fmtDur(nowSrv() - r.at)} — ${esc(String(r.detail || '').slice(0, 120))}</div>`).join('')
+    + (st === 'done' && p.result ? `<p><b style="color:var(--ok)">Sonuç:</b> ${esc(p.result.slice(0, 260))}</p>` : '')
+    + `<p>${p.tools} araç · ${fmtDur((p.endedAt || nowSrv()) - p.startedAt)}</p>`;
+  c.className = 'glass on'; $('feed').style.display = 'none';
+  c.querySelector('.close').onclick = () => { selected = null; showCard(); focusTo(null); };
+}
+// tap a character to focus it
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null, lastTouch = performance.now();
+renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; lastTouch = performance.now(); controls.autoRotate = false; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(pickables, false)[0];
+  selected = hit ? hit.object.userData.deskKey : null; showCard(); focusTo(selected && desks.get(selected));
+});
+const home = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
+let focusGoal = null;
+function focusTo(d) { focusGoal = d ? new THREE.Vector3().setFromMatrixPosition(d.ch.root.matrixWorld).add(new THREE.Vector3(0, 1.2, 0)) : home.target.clone(); }
+
+// ---------- animation loop ----------
+let screenAcc = 0;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime; screenAcc += dt;
+  const redrawScreens = screenAcc > 0.08; if (redrawScreens) screenAcc = 0;
+  for (const d of desks.values()) {
+    const c = d.ch, s = d.status, ph = t * 10 + d.seed;
+    if (redrawScreens) drawScreen(d.screenTex, s, d.tool, 0.08);
+    d.glow.color.set(s === 'waiting' ? '#ff9f43' : s === 'done' ? '#3ecf8e' : s === 'error' ? '#ff5d5d' : '#4ea8ff'); d.glow.intensity = s === 'idle' || s === 'ended' ? 0 : 1.4;
+    if (d.walk) { // walk in from the door, then sit
+      const k = Math.min(1, (t - d.walk.t0) / d.walk.dur), e = k * k * (3 - 2 * k);
+      c.root.position.lerpVectors(d.walk.from, d.seat, e); c.root.rotation.y = Math.atan2(d.walk.from.x - d.seat.x, d.walk.from.z - d.seat.z) * (1 - e);
+      c.hips.position.y = 1.0 + 0.04 * Math.abs(Math.sin(t * 9)); c.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 9 + i * Math.PI) * 0.6)); c.arms.forEach((a, i) => a.rotation.set(-Math.sin(t * 9 + i * Math.PI) * 0.5, 0, 0));
+      if (k >= 1) d.walk = null; continue;
+    }
+    c.root.position.copy(d.seat); c.root.rotation.y = 0;
+    const standing = s === 'waiting';
+    c.hips.position.y = standing ? 1.0 + 0.06 * Math.abs(Math.sin(t * 4)) : 0.72;
+    c.legs.forEach((l) => (l.rotation.x = standing ? 0 : -1.45));
+    if (s === 'working') { c.arms[0].rotation.set(-1.25 + 0.18 * Math.sin(ph), 0, 0); c.arms[1].rotation.set(-1.25 + 0.18 * Math.sin(ph + 2.1), 0, 0); c.head.rotation.set(0.12 + 0.05 * Math.sin(t * 1.7), 0.15 * Math.sin(t * 0.6 + d.seed), 0); }
+    else if (standing) { c.arms[0].rotation.set(0.1, 0, 0.15); c.arms[1].rotation.set(0, 0, -2.6 + 0.35 * Math.sin(t * 9)); c.head.rotation.set(-0.15, 0.25 * Math.sin(t * 1.5), 0); }
+    else if (s === 'done') { c.arms[0].rotation.set(0, 0, 0.1); c.arms[1].rotation.set(-2.9, 0, -0.3); c.head.rotation.set(-0.2, 0, 0); }
+    else { c.arms.forEach((a, i) => a.rotation.set(-0.5, 0, (i ? -1 : 1) * 0.1)); c.head.rotation.set(0.05 * Math.sin(t * 0.8), 0.35 * Math.sin(t * 0.35 + d.seed), 0); }
+    c.mouth.scale.y = s === 'error' ? -1 : 1;
+    d.blink -= dt; const closed = d.blink < 0.12 && d.blink > 0; c.eyes.forEach((e) => (e.scale.y = closed ? 0.15 : 1)); if (d.blink <= 0) d.blink = 2.5 + Math.random() * 3.5;
+    if (d.steam) d.steam.forEach((p) => { const k = (t * 0.45 + p.userData.p) % 1; p.position.set(-0.75 + 0.04 * Math.sin(t * 3 + p.userData.p * 9), 1.25 + k * 0.6, 0.05); p.material.opacity = 0.45 * (1 - k); p.scale.setScalar(0.7 + k); });
+    if (d.fx) { const k = t - d.fx.userData.t0; d.fx.children.forEach((m) => { m.position.addScaledVector(m.userData.v, dt); m.userData.v.y -= 9 * dt; m.rotation.x += m.userData.r.x * dt; m.rotation.y += m.userData.r.y * dt; }); if (k > 2.2) { d.g.remove(d.fx); d.fx = null; } }
+  }
+  if (focusGoal) { controls.target.lerp(focusGoal, 0.08); if (controls.target.distanceTo(focusGoal) < 0.02) focusGoal = null; }
+  if (!selected && performance.now() - lastTouch > 9000 && !reduced) controls.autoRotate = true;
+  const el = $('elapsed'); if (el && sess) el.innerHTML = `<b>${fmtDur(nowSrv() - sess.startedAt)}</b>`;
   controls.update(); renderer.render(scene, camera); labels.render(scene, camera); requestAnimationFrame(frame);
 }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); labels.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (w < h) { camera.position.set(0, 12.5, 15.5); controls.target.set(0, 0.5, -1); } }
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h); labels.setSize(w, h); camera.aspect = w / h;
+  const portrait = w < h; camera.fov = portrait ? 52 : 38; camera.updateProjectionMatrix();
+  home.pos.set(portrait ? 0.5 : 10, portrait ? 15.5 : 12.5, portrait ? 19 : 17); home.target.set(0, 0.6, portrait ? -1.6 : -1.2);
+  camera.position.copy(home.pos); controls.target.copy(home.target);
+}
 addEventListener('resize', resize); resize(); frame(); connect();
 </script>
 </body>
