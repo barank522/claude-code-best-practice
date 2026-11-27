@@ -208,6 +208,10 @@ function main() {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
     }
+    if (req.method === 'GET' && url.pathname === '/office') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'office.html')));
+    }
     if (!authed(req.headers['x-live-token'] || url.searchParams.get('t'))) {
       res.writeHead(401);
       return res.end('token gerekli');
