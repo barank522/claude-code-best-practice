@@ -1,24 +1,31 @@
-# Makine Dairesi kapak stili
+# Makine Dairesi seri stili
 
-Her bölüm aynı şablonu kullanır. Değişen yalnızca bölüm numarası, başlık, tek satırlık soru ve ortadaki ikon.
+Seçilen kapak: bölümün kendi 3D karesi + üç satırlık kanca. Açıklama metni de aynı kalıpla yazılır.
 
-## Görünüm
+## Kapak
 
-- Zemin: lacivert `#0B1626`, üstünde ince mühendislik ızgarası (30 px ince, 150 px kalın çizgi).
-- Üst: `MAKİNE DAİRESİ` aralıklı sarı etiket ve sağa uzanan sarı çizgi.
-- Bölüm numarası: iki haneli, içi boş sarı kontur (`09`), yanında gri `/30`.
-- Orta: konunun sarı çizgi ikonu; etrafında gri çember, turuncu ölçekli dış halka ve nişangâh.
-- Başlık: tek kelime ya da kısa ad, büyük harf, beyaz Inter Black.
-- Soru: tek satır, sarı Inter Bold. Videonun cevapladığı soru.
-- Alt: 30 noktalı seri ilerlemesi (yayınlanan bölümler dolu) ve `@gemininsirri`.
-- Renkler: sarı `#FFC22E`, turuncu `#E0845F`, beyaz, gri `#96AAC4`. Yazı tipi: Inter.
+- Zemin: bölümün tam ekran 3D render'ından konunun büyük ve net göründüğü bir kare (videonun açılış kancasındaki kare iyi çalışır).
+- Üst ve alt koyulaştırılır; özne ortada parlak kalır.
+- Üstte sarı `MAKİNE DAİRESİ · 9/30`.
+- Altta üç satır kanca, büyük harf, Inter Black, siyah kontur: 1. satır beyaz, 2. satır sarı `#FFC22E`, 3. satır beyaz soru.
 - Bütün yazı profil ızgarasının gördüğü orta 1080x1350 alanın içinde kalır.
 
-## Yeni bölüm kapağı
-
 ```bash
-python3 cover.py --no 10 --title "BASKI YATAĞI" --question "Gemiyi asıl iten nokta neresi?" --icon <ikon> --out kapak.jpg
+python3 cover_frame.py --frame ../frames_tall/00090.png --no 9 --hook "BİNLERCE TON|TEK PERVANE|NASIL İTİYOR?" --out kapak.jpg
 ```
 
 Çıktı: `kapak.jpg` (Reels kapağı, 1080x1920) ve `kapak_profil_1080x1350.jpg` (ızgara önizlemesi).
-Yeni konu için `cover.py` içindeki `ICONS` sözlüğüne bir çizgi ikon fonksiyonu eklenir; ikon yoksa çerçeve boş kalır.
+
+## Açıklama metni kalıbı
+
+1. İlk satır (125 karakterden kısa): videonun sonundaki soru + "Tahminini yorumlara yaz." Aranacak ana kelime bu satırda geçer.
+2. Kısa bağlam cümlesi: konu ve kaç adımda anlatıldığı.
+3. Bir ya da iki kısa paragraf: adımların özeti; aranacak terimler doğal cümle içinde.
+4. `Gemi makine dairesi serisi, bölüm N/30.`
+5. En fazla 5 hashtag, en altta: `#gemi #denizcilik #<konu> #makinedairesi #mühendislik`.
+
+Tek çağrı (yorum), link yok, emoji yok, bölüm adına vaat yok.
+
+## Alternatifler
+
+`cover.py` (blueprint poster) ve `styles.py` (10 stil) ihtiyaç olursa diye duruyor.
